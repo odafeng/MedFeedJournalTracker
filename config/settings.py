@@ -37,7 +37,7 @@ class Settings:
 
     # Anthropic / LLM
     anthropic_api_key: str
-    llm_model: str = "claude-sonnet-4-5-20250929"
+    llm_model: str = "claude-sonnet-5-5"
     llm_daily_budget: int = 50
 
     # OpenAI embeddings (optional — enables semantic/vector search)
@@ -117,7 +117,7 @@ class Settings:
             telegram_token=req("TELEGRAM_TOKEN"),
             telegram_chat_id=req("TELEGRAM_CHAT_ID"),
             anthropic_api_key=req("ANTHROPIC_API_KEY"),
-            llm_model=os.getenv("LLM_MODEL", "claude-sonnet-4-5-20250929"),
+            llm_model=os.getenv("LLM_MODEL", "claude-sonnet-5-5"),
             llm_daily_budget=int(os.getenv("LLM_DAILY_BUDGET", "50")),
             openai_api_key=os.getenv("OPENAI_API_KEY"),
             embedding_model=os.getenv("EMBEDDING_MODEL", "text-embedding-3-small"),
