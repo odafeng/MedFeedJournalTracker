@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+from scrapers.rss_scraper import FeedUnavailable
 from services.fetcher_service import FetcherService
 
 
@@ -86,3 +87,40 @@ class TestFetcherResilience:
         svc = FetcherService(db, {"RSSScraper": scraper}, days_back=7)
         result = svc.run()
         assert len(result) == 1
+
+
+class TestPubmedFallback:
+    def test_feed_unavailable_falls_back_to_pubmed(self):
+        db = MagicMock()
+        db.get_active_journals.return_value = [_journal("Blocked Journal")]
+        db.existing_dois.return_value = set()
+        db.insert_articles.side_effect = lambda articles: articles
+
+        rss = MagicMock()
+        rss.fetch_articles.side_effect = FeedUnavailable("HTTP 403 (HTML)")
+        pubmed = MagicMock()
+        pubmed.fetch_articles.return_value = [
+            {"doi": "10.1/fallback", "title": "From PubMed", "url": "u"},
+        ]
+
+        svc = FetcherService(
+            db, {"RSSScraper": rss, "PubMedScraper": pubmed}, days_back=7
+        )
+        result = svc.run()
+        assert len(result) == 1
+        assert result[0]["doi"] == "10.1/fallback"
+        pubmed.fetch_articles.assert_called_once()
+        kwargs = pubmed.fetch_articles.call_args.kwargs
+        assert kwargs["journal_issn"] == "0000-0000"
+        assert kwargs["journal_name"] == "Blocked Journal"
+
+    def test_feed_unavailable_without_pubmed_returns_empty(self):
+        db = MagicMock()
+        db.get_active_journals.return_value = [_journal("Blocked Journal")]
+        rss = MagicMock()
+        rss.fetch_articles.side_effect = FeedUnavailable("HTTP 404")
+
+        svc = FetcherService(db, {"RSSScraper": rss}, days_back=7)
+        result = svc.run()
+        assert result == []
+        db.insert_articles.assert_not_called()

@@ -7,6 +7,7 @@ from typing import Any
 
 from database.supabase_client import SupabaseClient
 from scrapers.base_scraper import BaseScraper
+from scrapers.rss_scraper import FeedUnavailable
 
 logger = logging.getLogger("journal_tracker")
 
@@ -86,7 +87,11 @@ class FetcherService:
                 fetch_kwargs["journal_issn"] = journal.get("issn")
                 fetch_kwargs["journal_name"] = journal.get("name")
 
-            articles = scraper.fetch_articles(**fetch_kwargs)
+            try:
+                articles = scraper.fetch_articles(**fetch_kwargs)
+            except FeedUnavailable as e:
+                logger.warning(f"  Feed unavailable: {e}")
+                articles = self._fallback_pubmed(journal)
             logger.info(f"  Fetched {len(articles)} articles")
         except Exception as e:
             logger.error(f"  Scraper failed: {e}", exc_info=True)
@@ -124,7 +129,24 @@ class FetcherService:
             logger.error(f"  Insert failed: {e}", exc_info=True)
             return [], raw_count
 
+    def _fallback_pubmed(self, journal: dict[str, Any]) -> list[dict[str, Any]]:
+        """Use PubMed when an RSS/HTML endpoint is blocked or gone."""
+        pubmed = self.scrapers.get("PubMedScraper")
+        issn = journal.get("issn")
+        name = journal.get("name")
+        if not pubmed or not (issn or name):
+            logger.warning("  No PubMed fallback available (missing scraper or ISSN/name)")
+            return []
+        logger.info(f"  Falling back to PubMed (ISSN {issn or 'n/a'})")
+        return pubmed.fetch_articles(
+            url=journal.get("url") or "",
+            days_back=self.days_back,
+            journal_issn=issn,
+            journal_name=name,
+        )
+
     def _dedup(
+
         self, journal: dict[str, Any], articles: list[dict[str, Any]]
     ) -> list[dict[str, Any]]:
         """Drop articles already in the DB.
